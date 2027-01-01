@@ -1,11 +1,24 @@
 ---
 title: The proxy service — a second way out for Replicator's fetches
 date: 2026-12-31
-status: draft for the operator's review, with the operator's decisions marked (operator); not built
+status: paused by the operator, 2026-12-31; nothing built (see Paused)
 issue: "#1 (requirements: CannObserv/replicator#451)"
 ---
 
 # The proxy service
+
+## Paused
+
+**The operator paused this service on 2026-12-31, before anything was built.** This document is kept so the
+work can start from here.
+
+- **Why:** YouTube is the only site on record as refusing Replicator with no other way in, and its recordings
+  are already being saved another way.
+- **On hold:** contacting providers, the VM, and the build.
+- **Start again when** another site that matters refuses Replicator, or YouTube recordings have to be fetched
+  without a person.
+- **Before building,** read the providers' documentation again, and check which addresses YouTube answers.
+  Both change, and everything here is from 2026-12-31.
 
 ## Intent
 
@@ -44,9 +57,6 @@ service says no. It never substitutes another exit, another route or a direct co
 4. **Spending:** a prepaid or capped provider account, and 50 GiB a month per route here.
 5. **Each exit's address is checked hourly,** through the provider.
 6. **Names:** port `9000`, node `proxy`, tag `tag:proxy`, VM `co-proxy` (`co-proxy.exe.xyz`).
-
-**Still open:** whether a machine of ours on an ordinary connection becomes the second way out, once the
-first version runs. Recommended, and described in decision 1.
 
 **Contacting a provider, opening an account and sending traffic through one each need the operator's go.**
 So far, only public documentation has been read.
@@ -107,7 +117,7 @@ the names and the shortlist. This repo doesn't, for the same reason it doesn't h
 
 **What kind of exit**
 
-| | A provider's fixed address **(first version)** | A machine of ours **(recommended next)** | A VPN provider | A provider's rotating pool **(parked)** |
+| | A provider's fixed address **(first version)** | A machine of ours **(possible, not planned)** | A VPN provider | A provider's rotating pool **(parked)** |
 |---|---|---|---|---|
 | One exit for 4 hours | By construction | Until its connection's address changes | Until the tunnel reconnects, unless the address is leased | Only if it can fail instead of changing |
 | Shared with strangers | No | No | Usually | Yes |
@@ -336,26 +346,26 @@ the documentation isn't a yes. A yes is the provider's permission only, not YouT
 6. **The failure replies:** a wrong password, a refused host, an unreachable site and a lost exit.
    These fill in the route's lists, and become the fake provider's.
 
-**If no leased address gets through to YouTube,** a machine of ours is tried next, and a rotating pool only
-after that. Other sites may still need the leased route.
+**If no leased address gets through to YouTube,** the operator decides whether to try another kind. Other sites may still need the leased route.
 
 **D. Between the two VMs, once both exist:** speed over the tailnet, and what a restart of `tailscaled`
 does to an open tunnel.
 
 ## Order of work
 
+**Nothing starts until the service is resumed.**
+
 1. This design, approved.
 2. A provider, through stages A to C above.
-3. The scaffold, once gregoryfoster/skills#958 ships.
+3. The scaffold. What it waited on, gregoryfoster/skills#958, is done.
 4. The listener, the relay and the fake provider.
 5. Fixed exits, state and the hourly check.
 6. Limits, health and alerts.
 7. The host: units, deploy, patching. Then stage D.
 8. The operator gives Replicator the address, the port and the token.
-9. **After the first version, if approved:** the `tailnet` link, with an issue of its own. Then `local` and
-   rotating pools, only if something needs them.
+9. **Other links and rotating pools,** only if something needs them. None is planned.
 
-Steps 4 to 7 are one issue each, filed once this is approved. Step 4 needs no account, so it can run
+Steps 4 to 7 are one issue each, filed once the service is resumed. Step 4 needs no account, so it can run
 beside step 2.
 
 ## Not verified
