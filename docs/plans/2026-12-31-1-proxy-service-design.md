@@ -1,7 +1,7 @@
 ---
 title: The proxy service — a second way out for Replicator's fetches
 date: 2026-12-31
-status: draft for the operator's review, with the six decisions marked (operator); not built
+status: draft for the operator's review, with the operator's decisions marked (operator); not built
 issue: "#1 (requirements: CannObserv/replicator#451)"
 ---
 
@@ -24,7 +24,9 @@ service says no. It never substitutes another exit, another route or a direct co
 - Choosing which host takes a route, or when. Archiver does that.
 - Politeness, retries and the destination check. Those are Replicator's.
 - Any other caller, or any other protocol.
-- Rights and platform terms (CannObserv/archiver#410, question 8). They come before any large batch.
+- Rights and platform terms (CannObserv/archiver#410, question 8). They come before any large batch, and
+  a provider's agreement (below) doesn't settle them.
+- Rotating exits and tunnels, in the first version. Decision 1 says what keeps the door open to each.
 
 ### What would make this a failure
 
@@ -35,15 +37,16 @@ service says no. It never substitutes another exit, another route or a direct co
 
 ## Decided by the operator, 2026-12-31
 
-1. **Exits:** fixed addresses leased to us are preferred. Rotating pools are supported too.
+1. **Exits:** the first version uses fixed addresses only. Rotating pools are parked: the design leaves
+   room for them, and nothing is built for them.
 2. **A YouTube test is a requirement for any provider we take on,** before anything is built on it.
 3. **Routes live on the host,** not in this public repo.
 4. **Spending:** a prepaid or capped provider account, and 50 GiB a month per route here.
 5. **Each exit's address is checked hourly,** through the provider.
 6. **Names:** port `9000`, node `proxy`, tag `tag:proxy`, VM `co-proxy` (`co-proxy.exe.xyz`).
 
-**Still open:** a rotating route is billed by the gigabyte. Most providers list $3.50 to $8, so
-50 GiB is about $190 to $430 a month. Proposed: **10 GiB for a rotating route,** until its use is known.
+**Still open:** whether a machine of ours on an ordinary connection becomes the second way out, once the
+first version runs. Recommended, and described in decision 1.
 
 **Contacting a provider, opening an account and sending traffic through one each need the operator's go.**
 So far, only public documentation has been read.
@@ -77,6 +80,20 @@ the names and the shortlist. This repo doesn't, for the same reason it doesn't h
 | Is `200` sent only once the site is reached? | None says |
 | Is TLS to the site left alone? | One has unverified accounts install its own certificate, which would let it read the traffic |
 
+**Which addresses YouTube answers,** read on 2026-12-31. Nothing was sent to YouTube.
+
+| Kind of address | What was found |
+|---|---|
+| A datacenter's | Refused. Replicator's is one, and yt-dlp's maintainers [say the same of a large cloud host](https://github.com/yt-dlp/yt-dlp/issues/16870) |
+| A commercial VPN's | Often refused. A yt-dlp contributor [groups them with servers](https://github.com/yt-dlp/yt-dlp/issues/18300#issuecomment-7995084355): "highly restricted" |
+| An ordinary connection's, through a tailnet | Works in [one project's check of its live service](https://github.com/johannespietsch/research-companion/pull/134), built for this same problem. Downloads from an ordinary connection have worked for us too. **Not immune:** this month [some were refused](https://github.com/yt-dlp/yt-dlp/issues/18300) until their address changed |
+| Leased from a provider, registered to an ISP | **Unknown.** Only sellers say it works |
+| A provider's rotating pool | Varies by provider. A seller of transcripts [tried 400 addresses at each of two](https://transcriptfetch.com/blog/yt-dlp-sign-in-to-confirm-youre-not-a-bot): 4.5% and 20.5% were already refused |
+
+- **The address isn't all of it.** yt-dlp also needs a JavaScript runtime, and sometimes a token. Those are
+  Replicator's, and [a token alone doesn't rescue a refused address](https://github.com/Brainicism/bgutil-ytdlp-pot-provider).
+- **A page that loads proves nothing.** In the same test, the refusal mostly came on the next request.
+
 ## Approaches
 
 **What answers the `CONNECT`**
@@ -90,49 +107,72 @@ the names and the shortlist. This repo doesn't, for the same reason it doesn't h
 
 **What kind of exit**
 
-| | Fixed, leased addresses **(preferred)** | A rotating pool with "sticky" sessions **(supported)** |
-|---|---|---|
-| One exit for 4 hours | By construction | Where the provider can hold a session that long, and fail instead of changing it |
-| Knowing the exit changed | We know the address, and can check it | From the reply where the provider names the address; elsewhere from the hourly check |
-| Price | By the address, often with traffic included | By the gigabyte |
-| Whose connection it is | The provider's own | Often a private person's device |
-| Getting past a site that refuses datacenters | **Less certain** | More likely |
+| | A provider's fixed address **(first version)** | A machine of ours **(recommended next)** | A VPN provider | A provider's rotating pool **(parked)** |
+|---|---|---|---|---|
+| One exit for 4 hours | By construction | Until its connection's address changes | Until the tunnel reconnects, unless the address is leased | Only if it can fail instead of changing |
+| Shared with strangers | No | No | Usually | Yes |
+| YouTube | Unknown | **The best evidence** | Poor, unless the address is an ISP's | Mixed |
+| Price | By the address | A small machine, and someone's upload | By the month | By the gigabyte |
+| Weakness | Terms often limit video | One connection, which has to stay up and can be refused too | Mostly datacenter addresses | Often a private person's device |
 
 ## Decisions
 
-### 1. Two kinds of exit
+### 1. Fixed exits now, with room for the rest
 
-A route has one provider and one kind of exit. Kinds are never mixed in a route, so its name always means
-one price and one behaviour. Archiver can be given a second route if a host needs the other kind.
+**An exit is one address, and a gateway that leads to it.** The gateway is always a proxy that speaks
+`CONNECT`. A `fixed` route has a list of exits, two to start, and each is an address leased to us with the
+login or port that selects it.
 
-| | `fixed` | `session` |
+**A tunnel is another way to reach a gateway, not another kind of exit.** That keeps it small:
+
+| `link` | The gateway is | The hop is protected by |
 |---|---|---|
-| An exit is | one address leased to us, and the login or port that selects it | one session at the provider, made for one token |
-| A route has | a list, two to start | as many as there are live tokens |
-| Its address is | in the config | learned at the first check |
-| Used | wherever it works | where no leased address gets through |
+| `tls` **(first version, and the default)** | a provider's | TLS, certificate verified |
+| `tailnet` | a small proxy on a machine of ours, on an ordinary connection | the tailnet |
+| `local` | a WireGuard client on this VM, leading to a VPN provider | the tunnel |
 
-**A provider's rotating pool can be used only if it can:**
-- **fail when an exit is lost,** and not replace it. That option is always on;
+**What the first version does for the others,** and no more:
+- `exits` and `link` are in the config, and any value but `fixed` and `tls` stops the start;
+- one function opens a connection to a gateway, and the rest of the code doesn't know which link it was;
+- the saved state holds an exit's label, and nothing that assumes a leased address.
+
+**Before a tunnel is used:**
+- **It must fail closed.** With the tunnel down, nothing may leave by this VM's own address. That's why the
+  far end is a gateway, and not a Tailscale exit node: an exit node that is offline
+  [stops traffic](https://github.com/tailscale/tailscale/issues/19781#issuecomment-4481862596), but with
+  none set, traffic goes out directly. A WireGuard client such as
+  [wireproxy](https://github.com/windtf/wireproxy) has a setting, `TunnelDomains`, that sends some of it
+  directly, so it must stay unset. A test pulls the tunnel down and watches for a leak.
+- **A machine of ours takes addresses only,** never names, and refuses private and tailnet ones. A
+  provider can't reach our networks. This machine could, and Replicator's destination check relies on
+  nobody doing so. Requirement 5 says "a provider", so CannObserv/replicator#451 has to agree first.
+- **Its tailnet grant** is `tag:proxy` to that machine, on one port.
+- **Its address may change,** since most home connections' do. It's then learned at the hourly check, and a
+  change is a lost exit.
+
+**Before a rotating pool is used,** the provider must be able to:
+- **fail when an exit is lost,** and not replace it;
 - **keep a session for 4 hours,** however long the gaps.
 
-Without both, requirements 8 and 9 can't be met, so the route isn't added.
+Each token would then get a session of its own, named in the login. Such a route also needs a lower monthly
+limit, since 50 GiB is about $190 to $430 at most list prices.
+
+**Kinds are never mixed in a route,** so its name always means one price and one behaviour. Archiver can be
+given another route for a host that needs another kind.
 
 ### 2. One exit per token
 
-- **A new token gets an exit:** on a `fixed` route, the one with the fewest live tokens; on a `session`
-  route, a new session with a random name. The choice is saved before the `200`, and holds for 4 hours
-  from the first connection.
+- **A new token gets the exit with the fewest live tokens.** The choice is saved before the `200`, and holds
+  for 4 hours from the first connection.
 - **It's kept on disk,** in SQLite in the service's state directory. A restart or a new exit in the list
   therefore moves nobody. A lost file costs one retry: Replicator sees the exit id change.
-- **`Proxy-Exit-Id` is a random label,** never the address. A fixed exit gets its own when it's added to
-  the config; a session gets one when it's made. A replaced address is a new exit with a new label.
+- **`Proxy-Exit-Id` is a random label,** never the address. Each exit gets its own when it's added to
+  the config. A replaced address is a new exit with a new label.
 - **An exit is lost** when it's taken out of the config, when the provider says so, or when it's found to
-  have another address. Its tokens then get `410`. New tokens go to the other exits, or to a new session. A
-  `fixed` route with none left is `503`.
+  have another address. Its tokens then get `410`. New tokens go to the other exits. A route
+  with none left is `503`.
 - **The check:** one small HTTPS request through the exit to the provider's own "what is my address" page.
-  A fixed exit is checked hourly. A session is checked when it's made, then hourly while its token lives.
-  A failed check isn't a lost exit; a different address is.
+  Each exit is checked at the start, then hourly. A failed check isn't a lost exit; a different address is.
 - **Where the provider names the address on each reply,** that is compared every time, and a change is
   caught at once. Elsewhere, a silent swap can go unseen for up to an hour.
 - **Where a lost exit and an unreachable site get the same reply,** the answer is `502`, and the exit is
@@ -146,8 +186,9 @@ us. The repo ships an example and `proxy routes check`, which validates the file
 
 ```toml
 [routes.video-us]
-exits = "fixed"
-gateway = "gateway.example.net:443"   # always TLS, certificate verified
+exits = "fixed"                       # the only kind in the first version
+link = "tls"                          # the only link in the first version
+gateway = "gateway.example.net:443"
 dial = "address"                      # or "name", where the provider takes only names
 site_unreachable = ["502"]            # provider replies that mean 502 here
 host_refused = []                     # that mean 403 here; empty until one is seen
@@ -160,20 +201,12 @@ monthly_gib = 50
 id = "k3f9wq"
 address = "198.51.100.7"
 username = "account-ip-198.51.100.7"
-
-[routes.video-us-2]
-exits = "session"
-username = "account-session-{session}-hold-240m-no-switch"
-exit_lost = ["410"]
-monthly_gib = 10
-# gateway, dial, check_url and the rest as above
 ```
 
 - **A reply can be matched by status alone, or by a status and a header,** since some providers put the
   reason in a header.
-- **`{session}` may be in the username or the password.** Providers differ.
-- **The gateway must speak TLS.** Otherwise our password and every site's name cross the internet in the
-  clear. A provider without it needs the operator's decision.
+- **A provider's gateway must speak TLS.** Otherwise our password and every site's name cross the
+  internet in the clear. A provider without it needs the operator's decision.
 - **A bad file stops the start,** naming the line, never a value. A change takes a restart.
 
 ### 4. What a connection goes through
@@ -281,7 +314,7 @@ A restart cuts every tunnel, and a download can last hours.
 any step ends it. Each stage needs its own go.
 
 **A. From the documentation.** It must:
-- offer addresses leased to us alone, or a rotating pool that meets decision 1;
+- offer addresses leased to us alone;
 - offer its gateway over TLS;
 - leave TLS to the site alone, for our kind of account;
 - accept `CONNECT` on port 443, to a bare address or at least to a name;
@@ -290,20 +323,21 @@ any step ends it. Each stage needs its own go.
 - say where its addresses come from. If from people's devices, they agreed to it.
 
 **B. In writing, before paying:** that YouTube is allowed as a target, on the product we'd buy. Silence in
-the documentation isn't a yes.
+the documentation isn't a yes. A yes is the provider's permission only, not YouTube's or the publisher's.
 
 **C. With an account, by hand:**
-1. **YouTube:** one public video's page and one format, through one exit. This comes first.
+1. **YouTube:** one public video's page and one format, through each exit we lease, and again a week later.
+   This comes first.
 2. **A bare address** as the target.
-3. **The address seen** by the provider's check page is the leased one, or stays the same through a session.
+3. **The address seen** by the provider's check page is the leased one.
 4. **An address where nothing listens:** does the provider still say `200`? If it does, requirement 11
    can't be met, and that goes to CannObserv/replicator#451.
 5. **Long tunnels,** to a server of ours: idle for 5 minutes, and open for 4 hours.
-6. **The failure replies:** a wrong password, a refused host, an unreachable site and, for a session, a lost
-   exit. These fill in the route's lists, and become the fake provider's.
+6. **The failure replies:** a wrong password, a refused host, an unreachable site and a lost exit.
+   These fill in the route's lists, and become the fake provider's.
 
-**If no leased address gets through to YouTube,** a rotating pool is tested next. If neither does, that goes
-to CannObserv/replicator#451 before anything is built for YouTube. Other sites may still need a route.
+**If no leased address gets through to YouTube,** a machine of ours is tried next, and a rotating pool only
+after that. Other sites may still need the leased route.
 
 **D. Between the two VMs, once both exist:** speed over the tailnet, and what a restart of `tailscaled`
 does to an open tunnel.
@@ -314,10 +348,12 @@ does to an open tunnel.
 2. A provider, through stages A to C above.
 3. The scaffold, once gregoryfoster/skills#958 ships.
 4. The listener, the relay and the fake provider.
-5. Exits of both kinds, state and the hourly check.
+5. Fixed exits, state and the hourly check.
 6. Limits, health and alerts.
 7. The host: units, deploy, patching. Then stage D.
 8. The operator gives Replicator the address, the port and the token.
+9. **After the first version, if approved:** the `tailnet` link, with an issue of its own. Then `local` and
+   rotating pools, only if something needs them.
 
 Steps 4 to 7 are one issue each, filed once this is approved. Step 4 needs no account, so it can run
 beside step 2.
@@ -326,6 +362,7 @@ beside step 2.
 
 - Anything a provider's documentation says: it was read, not tested. Prices are list prices.
 - That any provider's exit gets past YouTube, or that any will agree to it.
+- Anything about a tunnel: how it fails, or how fast it is. The reports about YouTube are other people's.
 - Speed or `CONNECT` over the tailnet. Every probe was on loopback, and on a Mac, not the VM.
 - Whether exe.dev counts traffic between our own VMs.
 - Replicator's own dialler, which isn't built yet.
